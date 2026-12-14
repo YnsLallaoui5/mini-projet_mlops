@@ -12,6 +12,7 @@ Toutes les commandes se lancent depuis la racine du projet, en PowerShell.
    - `dvc status` doit afficher « Data and pipelines are up to date ».
 3. Ouvrir dans des onglets : le README, `MODEL_CARD.md`, `reports/xai/shap_cas.png` et `reports/sensibilite.png`.
 4. Pour la question sur kind, vérifier que le cluster `ventes` est là : `kind get clusters`.
+5. **Bonus en ligne, 15 minutes avant** : `cd api ; .\en_ligne.ps1 ; cd ..`. Noter l'adresse `https://….trycloudflare.com` affichée (elle change à chaque lancement), puis garder l'onglet `/tableau-de-bord` ouvert. Après la soutenance : `.\en_ligne.ps1 -Arreter`. Voir [MISE_EN_LIGNE.md](MISE_EN_LIGNE.md).
 
 ## 1. Problème métier, métrique, critère de succès (3 min, sans code)
 - **L'enjeu** : la commande hebdomadaire. Une commande trop basse crée des **ruptures** (2 MAD par unité), une commande trop haute des **invendus** (3 MAD par unité pour les périssables, 0,3 MAD pour les autres).

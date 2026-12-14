@@ -2,146 +2,119 @@
 
 Le sujet accorde deux points de bonus à *« un projet mis en production sur un service accessible en ligne
 pendant toute la durée de la soutenance, avec un tableau de bord de surveillance à jour »*.
-Ce document explique le choix de l'hébergeur, ce qui a été préparé dans le dépôt, et les étapes
-à faire par le binôme. **Rien n'est publié tant que le binôme ne lance pas lui-même ces étapes.**
 
-## 1. Ce qui est mis en ligne
+**Solution retenue** : l'API tourne dans Docker sur le poste, et un **tunnel Cloudflare** lui donne une adresse publique en HTTPS (`https://….trycloudflare.com`). Ce mode ne demande ni compte ni carte bancaire, et une seule commande le lance : `api/en_ligne.ps1`.
 
-- **L'API FastAPI**, c'est-à-dire la même image Docker que pour la démonstration kind (`api/Dockerfile`, utilisateur non root, modèle v18).
-- **Le tableau de bord de surveillance**, à l'adresse `/tableau-de-bord`. C'est une page publique, sans clé, qui affiche une ligne par cycle du flow hebdomadaire :
+Les sections 3 et 6 expliquent pourquoi ce n'est pas un hébergeur. En bref, ceux qui étaient gratuits demandent désormais une carte ou un abonnement.
+
+## 1. Ce qui est en ligne
+
+- **L'API FastAPI** : la même image Docker que pour la démonstration kind (`ventes-api:v18`, utilisateur non root), dans un conteneur **à part**, `ventes-api-public`.
+- **Le tableau de bord de surveillance** `/tableau-de-bord` : une page publique, sans clé, avec une ligne par cycle du flow hebdomadaire. Elle montre :
   - la WMAPE du modèle et celle de la règle des 4 semaines ;
   - le biais ;
   - le coût en MAD ;
   - le PSI maximal ;
   - les alertes envoyées à Node-RED ;
   - la décision de promotion.
-- **La documentation interactive** de FastAPI, à l'adresse `/docs`. Les routes `/v1/...` demandent la clé `X-API-Key`.
+- **La documentation interactive** `/docs`. Les routes `/v1/...` demandent la clé `X-API-Key`.
 
-Le tableau de bord ne contient que des chiffres agrégés, et aucune donnée personnelle (voir la section *Conformité à la loi 09-08* de [MODEL_CARD.md](../MODEL_CARD.md)). Il est « à jour » au sens du sujet pour deux raisons :
+Le tableau de bord ne contient que des chiffres agrégés, et aucune donnée personnelle (voir *Conformité à la loi 09-08* dans [MODEL_CARD.md](../MODEL_CARD.md)). Il est « à jour » au sens du sujet pour deux raisons :
 
 - `api/exporter_modele.py` copie `reports/surveillance.csv` à côté du modèle ;
 - le flow hebdomadaire appelle cet export à chaque promotion.
 
-Chaque nouvelle image publiée porte donc le journal de surveillance de son cycle.
+## 2. Sécurité du service en ligne
 
-Le site Django reste sur le poste. Avec `API_URL` pointant vers l'API en ligne et `API_CA=systeme`, il appelle l'API hébergée. Sa base SQLite (l'historique) ne survivrait pas à l'offre gratuite, dont le disque est effacé à chaque redémarrage.
-
-## 2. Mesures qui ont guidé le choix
-
-| Mesure | Valeur | Comment |
-|---|---|---|
-| Taille de l'image | 1,06 Go | `docker images ventes-api` |
-| Mémoire après 150 requêtes (dont `/v1/predict_magasin` à 5 clients) | **261 Mio** | `docker stats --no-stream` |
-| Secrets dans l'image | aucun (seulement les autorités de certification publiques du système) | `find / -name .env -o -name '*.key' -o -name '*.pem'` dans le conteneur |
-
-Un seul processus uvicorn tient donc dans 512 Mo de mémoire, avec une marge d'environ 250 Mo.
-
-## 3. Comparaison des hébergeurs gratuits (vérifiée en décembre 2026)
-
-| | Render (Free) | Hugging Face Spaces (CPU Basic) | Koyeb (Free) |
-|---|---|---|---|
-| Mémoire et CPU | 512 Mo, 0,1 CPU | 16 Go, 2 vCPU | 512 Mo, 0,1 vCPU |
-| Veille | après 15 min sans requête, réveil en ~1 min | après 48 h | après 1 h |
-| Image Docker déjà construite | oui (registre privé GHCR) | non : l'image est reconstruite depuis un dépôt Git du Space | oui |
-| HTTPS | fourni (`*.onrender.com`) | fourni | fourni |
-| Carte bancaire | non | non | possible empreinte de 29 $ |
-| Risque | la veille (parée par `garder_eveille.ps1`) | depuis juillet 2026, des utilisateurs signalent que Docker et le CPU gratuit exigent l'abonnement PRO | carte demandée |
-
-**Choix : Render.**
-
-- C'est le seul hébergeur sans carte bancaire qui accepte notre image telle quelle, celle qui est déjà testée en local et dans kind.
-- Hugging Face reconstruirait l'image depuis un dépôt. Il faudrait alors y pousser le modèle, ce qui contredit la règle « pas de modèle dans Git ».
-- Sa gratuité Docker est aussi incertaine en ce moment.
-- La veille de Render est le seul point faible. On la neutralise de deux façons :
-  - pendant la soutenance, le service reçoit des requêtes en continu ;
-  - `api/garder_eveille.ps1` interroge `/health` toutes les 5 minutes, à partir de 15 minutes avant la soutenance.
-
-## 4. Ce qui a été préparé dans le dépôt
-
-| Fichier | Rôle |
+| Mesure | Comment |
 |---|---|
-| `api/Dockerfile` | Deux modes de lancement. Avec `TLS=1` (défaut), HTTPS par uvicorn comme au TP10 (poste et kind). Avec `TLS=0`, HTTP sur le `$PORT` de l'hébergeur, qui termine lui-même le HTTPS (`--proxy-headers`). |
-| `api/api/main.py` | Route `/tableau-de-bord`. Ses valeurs sont échappées : un texte d'alerte ne peut pas injecter de HTML. Deux tests ont été ajoutés (26/26). |
-| `api/exporter_modele.py` | Copie `reports/surveillance.csv` avec le modèle. |
-| `render.yaml` | Le blueprint Render : image `ghcr.io/oussioumaima7-star/ventes-api:v18`, offre `free`, région Frankfurt, vérification sur `/health`, `TLS=0`. `API_KEY` y est déclarée sans valeur (`sync: false`). |
-| `api/publier_image.ps1` | Ajoute l'étiquette GHCR à l'image locale et la pousse. Si `RENDER_DEPLOY_HOOK` est défini, il déclenche ensuite le redéploiement. |
-| `api/garder_eveille.ps1` | Garde le service éveillé pendant la soutenance. |
-| `web/enseigne/settings.py` | `API_CA=systeme` vérifie le certificat public de l'hébergeur. La vérification n'est jamais désactivée. |
+| Clé propre à la mise en ligne | Elle est lue dans `api/.env.public`, qui est créé sur le poste et n'est jamais versionné (`.gitignore` : `.env.*`). La clé du poste (`api/.env`) est refusée en ligne (401, vérifié). |
+| Port non exposé sur le réseau | Le conteneur public n'écoute que sur `127.0.0.1:8003`. Seul le tunnel y accède. |
+| HTTPS | Cloudflare fournit le certificat public. L'image tourne en `TLS=0` derrière lui (`--proxy-headers`). |
+| Comme en local | Limite de débit (60 requêtes par minute et par clé, 429), schémas bornés (422), erreurs discrètes, journal sans les données d'entrée. |
 
-Les deux modes ont été testés en local sur l'image v18 :
+## 3. Pourquoi un tunnel, et pas un hébergeur
 
-- **HTTPS sur le port 8001** : `/health` et `/tableau-de-bord` répondent 200 ;
-- **HTTP sur le port 10000 avec `TLS=0`** : `/health` répond, `/tableau-de-bord` contient 6 cycles, et `/v1/predict` renvoie pour DAIRY au magasin 44 une prévision de 18 600,4 unités, contre 17 623,2 pour la règle des 4 semaines. L'`id_requete` de cette prédiction se retrouve dans le journal du conteneur.
+| Hébergeur | Ce qui a été essayé | Résultat |
+|---|---|---|
+| **Render**, offre gratuite | Image poussée sur GitHub Container Registry (`ghcr.io/oussioumaima7-star/ventes-api:v18`, privée), compte créé, offre *Free* choisie | Une **carte bancaire** est demandée pour vérifier le compte, même avec *Free*. Le support de Render le confirme sur son forum. On s'est arrêté là. |
+| Hugging Face Spaces | Recherche seulement | Les Spaces Docker exigent l'abonnement PRO (9 $ par mois) depuis l'été 2026. |
+| Koyeb, Fly.io, Google Cloud Run | Recherche seulement | Carte bancaire demandée. |
 
-## 5. Étapes à faire par le binôme (environ 20 minutes)
+Le dépôt garde de quoi passer sur Render si une carte devient disponible :
 
-Toutes les commandes se lancent dans PowerShell, depuis `api/`.
+- `render.yaml` (blueprint) ;
+- `api/publier_image.ps1`, qui a servi à pousser l'image.
 
-1. **Jeton GitHub**
+## 4. Mesures (2026-12-14)
 
-   Dans GitHub, ouvrir *Settings > Developer settings > Personal access tokens (classic)*. Créer deux jetons :
-   - un jeton avec `write:packages`, pour pousser l'image ;
-   - un jeton avec `read:packages` seulement, pour Render.
+| Mesure | Valeur |
+|---|---|
+| Mémoire du conteneur (150 requêtes, dont `/v1/predict_magasin` à 5 clients) | 261 Mio |
+| Lancement de `en_ligne.ps1` | 2 min 35 au total, dont environ 1 min 30 pour que le DNS connaisse la nouvelle adresse |
+| Latence par l'adresse publique (30 requêtes `/v1/predict`, 1 client) | médiane **489 ms**, p95 1 050 ms (contre ~155 ms sur le poste : l'aller-retour passe par le point de présence Cloudflare de Madrid) |
+| Contrôles depuis l'adresse publique | `/health` 200 (modèle chargé) ; `/tableau-de-bord` 200 ; sans clé 401 ; clé du poste 401 ; magasin 99 → 422 ; DAIRY au magasin 44 → 18 600,4 unités (règle : 17 623,2), et l'`id_requete` se retrouve dans `docker logs ventes-api-public` |
 
-   Ne jamais les écrire dans un fichier du dépôt.
+## 5. Procédure (PowerShell, depuis `api/`)
 
-2. **Publier l'image**
+À faire une seule fois :
 
-   ```powershell
-   .\publier_image.ps1                   # demande le jeton write:packages au docker login
-   ```
+```powershell
+winget install --id Cloudflare.cloudflared -e     # l'outil du tunnel (deja installe sur ce poste)
+```
 
-   Le paquet `ventes-api` est créé **privé** sur GitHub. Le premier envoi fait 1 Go : compter plusieurs minutes.
+Il faut aussi `api/.env.public`, qui est déjà créé sur ce poste. Sur un autre poste, le recréer avec une clé neuve :
 
-3. **Render**
+```powershell
+$cle = python -c "import secrets; print(secrets.token_urlsafe(32))"
+"API_KEY=$cle`nLIMITE_PAR_MINUTE=60`nORIGINES_WEB=http://localhost:8082" | Set-Content .env.public -Encoding ascii
+```
 
-   Créer un compte, puis :
-   1. dans *Settings > Registry Credentials*, ajouter `ghcr-ventes` (registre GitHub, utilisateur `oussioumaima7-star`, jeton `read:packages`) ;
-   2. dans *New > Blueprint*, choisir ce dépôt GitHub. Render lit `render.yaml` ;
-   3. saisir `API_KEY`. Utiliser une **nouvelle** clé, différente de celle du `.env` local, générée ainsi :
+Le jour de la soutenance, **15 minutes avant** :
 
-      ```powershell
-      python -c "import secrets; print(secrets.token_urlsafe(32))"
-      ```
+```powershell
+.\en_ligne.ps1            # affiche "EN LIGNE : https://....trycloudflare.com" et ouvre le tableau de bord
+```
 
-4. **Vérifier**, en remplaçant l'adresse par celle que donne Render :
+Le script fait trois choses :
 
-   ```powershell
-   $u = "https://ventes-api.onrender.com"
-   Invoke-RestMethod "$u/health"
-   Start-Process "$u/tableau-de-bord"
-   $h = @{ "X-API-Key" = "<la cle saisie dans Render>" }
-   $corps = '{"magasin":44,"rayon":"DAIRY","semaine":"2017-08-14","jours_ouverts":7}'
-   Invoke-RestMethod -Method Post "$u/v1/predict" -Headers $h -ContentType "application/json" -Body $corps
-   ```
+1. il lance le conteneur public avec l'image du champion exporté ;
+2. il ouvre le tunnel ;
+3. il attend que l'adresse réponde, puis il l'affiche.
 
-5. **Option : redéploiement automatique**
+**L'adresse change à chaque lancement** : la noter et la donner au jury à ce moment-là.
 
-   Dans Render, ouvrir *Settings > Deploy Hook* et copier l'URL. Dans la session PowerShell, faire `$env:RENDER_DEPLOY_HOOK = "<url>"`. Ensuite, `publier_image.ps1` redéploie tout seul.
+Après la soutenance :
 
-   L'URL du hook est un secret : ne la mettez jamais dans Git. Le paramètre `imgURL`, qui choisit l'image à déployer, est à confirmer dans la documentation Render au moment du premier essai.
+```powershell
+.\en_ligne.ps1 -Arreter   # arrete le tunnel et le conteneur public
+```
 
-6. **Le jour de la soutenance**
+Pour faire une prévision en ligne, avec la clé de `.env.public` :
 
-   15 minutes avant, lancer :
+```powershell
+$u = "https://....trycloudflare.com"
+$cle = (Select-String .env.public -Pattern '^API_KEY=(.*)$').Matches[0].Groups[1].Value
+$corps = '{"magasin":44,"rayon":"DAIRY","semaine":"2017-08-14","jours_ouverts":7}'
+Invoke-RestMethod -Method Post "$u/v1/predict" -Headers @{ "X-API-Key" = $cle } -ContentType "application/json" -Body $corps
+```
 
-   ```powershell
-   .\garder_eveille.ps1 -Url $u -Heures 2
-   ```
+L'application Flutter peut aussi appeler l'adresse publique, car CORS autorise `http://localhost:8082` :
 
-   Ouvrir aussi `/tableau-de-bord` dans un onglet. Si l'hébergeur tombe, la démonstration locale (Docker et kind) reste disponible, voir [SOUTENANCE.md](SOUTENANCE.md).
+```powershell
+.\lancer_web.ps1 -Url $u -Cle $cle      # depuis mobile/app_ventes
+```
 
 ## 6. Limites, à dire au jury
 
-- **0,1 CPU** : une prévision prend environ 155 ms en local. Elle sera plus lente en ligne, et `/v1/predict_magasin` (33 rayons) plus encore. La latence en ligne est à mesurer avec `tests/charge.py` une fois le service publié.
-- **Limite de débit en mémoire** : elle est remise à zéro à chaque redémarrage. Ce n'est pas grave avec une seule instance.
-- **Pas de MLflow en ligne** : le serveur sert une copie exportée du champion (`MODELE_SOURCE=dossier`), comme dans kind. Le registre reste sur le poste.
+- **Ce n'est pas un hébergement** : le service vit tant que le PC est allumé, connecté, et que le tunnel tourne. Cela suffit pour « accessible en ligne pendant toute la durée de la soutenance », mais pas pour un vrai service 24 h sur 24. La suite naturelle serait Render (déjà préparé, il manque la vérification par carte) ou un serveur de l'école.
+- **Tunnel « rapide » de Cloudflare** : il est sans compte et sans garantie de disponibilité, et son adresse change à chaque lancement. Un tunnel nommé, avec un compte Cloudflare et un domaine, donnerait une adresse fixe.
+- **Latence** : environ 0,5 s par prévision en ligne, à cause de l'aller-retour par Cloudflare.
+- **Pas de MLflow en ligne** : le service sert une copie exportée du champion (`MODELE_SOURCE=dossier`), comme dans kind. Le registre reste sur le poste.
 
 ## Sources
 
-- Render, offre gratuite : https://render.com/docs/free
-- Render, déployer une image déjà construite et registres privés : https://render.com/docs/deploying-an-image
-- Render, veille et démarrage à froid : https://render.com/articles/do-render-apps-sleep-or-have-cold-starts
-- Hugging Face Spaces : https://huggingface.co/docs/hub/en/spaces-overview
-- Signalements de juillet 2026 (Docker payant sur les Spaces) : https://discuss.huggingface.co/t/docker-sdk-now-marked-as-paid-when-creating-a-new-space/177580/5
-- Koyeb, offre gratuite : https://www.koyeb.com/blog/sustaining-free-compute-in-a-hostile-environment
+- Render, offre gratuite sans carte (annonce) : https://render.com/articles/platforms-with-a-real-free-tier-for-developers-in-2026
+- Render, carte demandée pour vérification (forum) : https://community.render.com/t/im-not-able-to-deploy-a-web-service/22191 et https://community.render.com/t/use-render-web-service-without-card/23252
+- Hugging Face, Spaces Docker payants : https://huggingface.co/docs/hub/en/spaces-overview et https://discuss.huggingface.co/t/docker-sdk-now-marked-as-paid-when-creating-a-new-space/177580/5
+- Cloudflare, tunnels rapides : https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/

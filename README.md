@@ -238,6 +238,14 @@ Les données s'arrêtent au 2017-08-13. Chaque « lundi » est donc **simulé** 
 - Toutes les branches du flow ont été parcourues : promotion, refus d'un candidat plus cher, alerte reçue par Node-RED (`reports/alertes_derive.log`).
 - Aucun PSI ne dépasse le seuil de 0,2. Mais celui de la **promotion relative** monte à 0,169 (zone « à surveiller », de 0,1 à 0,2) la semaine du 24 juillet, celle où le modèle a fait pire que la règle. Un plan promotionnel inhabituel explique la mauvaise semaine. Avec un seuil à 0,15, la dérive aurait été signalée en même temps que la perte de performance : c'est un réglage à discuter avec le métier.
 - Au dernier cycle, les entrées (code, données, paramètres) étaient identiques à celles de la v7. DVC a donc **restauré l'entraînement depuis son cache** (`Stage 'train' is cached`) au lieu de le refaire : la v18 est exactement le modèle de la v7, avec le même coût, 3 891 714 MAD.
+- **Un vrai lundi, sans intervention (2026-12-14, 6 h)** : le cron du déploiement `hebdo` a lancé un cycle tout seul, ce qui prouve que l'automatisation fonctionne. Il a aussi révélé un défaut. Comme il n'y a pas de nouvelle semaine de ventes (les données s'arrêtent au 13 août), il a rejoué le dernier cycle. Il a alors « promu » la v13 à la place de la v18, alors que les deux sont le même modèle (même exécution `7ae75918`, même coût). Il a aussi remplacé la ligne du 13 août dans le journal.
+
+  Le flow a été corrigé :
+  - une exécution planifiée sans nouvelle semaine est sautée sans rien modifier ;
+  - un candidat issu de la même exécution que le champion est gardé (« garde (meme modele) »), sans déplacer l'alias ;
+  - la version candidate est choisie de façon déterministe (la dernière inscrite).
+
+  L'état d'avant a été remis : alias sur la v18, description de la v13, journal. L'exécution du lundi reste tracée dans l'expérience MLflow `surveillance`. Les deux cas ont été rejoués après correction : cycle planifié sauté en 27 s, et rejeu explicite du 13 août terminé en « rien à promouvoir », champion v18.
 
 ```powershell
 prefect server start                                                         # 4200
@@ -319,9 +327,15 @@ L'API sert une page publique, `/tableau-de-bord`. Elle affiche une ligne par cyc
 
 Le flow l'actualise à chaque export du champion.
 
-La même image se lance en HTTPS (`TLS=1`, poste et kind) ou en HTTP derrière le HTTPS d'un hébergeur (`TLS=0`). En ligne, elle utilise 261 Mio de mémoire.
+La même image se lance en HTTPS (`TLS=1`, poste et kind) ou en HTTP derrière un HTTPS public (`TLS=0`). Elle utilise 261 Mio de mémoire.
 
-L'hébergeur retenu est Render, offre gratuite, avec l'image tirée de GitHub Container Registry. Le choix, la procédure et les limites sont dans [docs/MISE_EN_LIGNE.md](docs/MISE_EN_LIGNE.md). La publication se fait à la main, par le binôme.
+**Mise en ligne** : `api\en_ligne.ps1` lance un conteneur public (clé propre, dans `api/.env.public`) et un **tunnel Cloudflare**. Le tunnel donne une adresse `https://….trycloudflare.com`, sans compte ni carte. Testé le 2026-12-14 :
+
+- tableau de bord et prévision accessibles depuis Internet ;
+- sans clé, ou avec la clé du poste : 401 ;
+- latence médiane 489 ms (p95 1 050 ms).
+
+Render a été préparé et l'image est poussée sur GitHub Container Registry, mais Render a demandé une carte bancaire pour vérifier le compte. Les Spaces Docker de Hugging Face sont devenus payants. Le service vit donc tant que le poste est allumé, ce qui suffit pour la soutenance. Détails, mesures et limites : [docs/MISE_EN_LIGNE.md](docs/MISE_EN_LIGNE.md).
 
 ## Déclaration d'usage de l'IA
 
@@ -340,7 +354,7 @@ Ce projet a été réalisé avec l'assistant de programmation **Claude Code** (A
   | J2, pipeline et modèle | variables, modèle ratio, règle de commande, série de 16 expériences, FLAML et H2O, promotion et retour arrière |
   | J3, service | API FastAPI, tests, mesure de latence, Dockerfile, site Django, application Flutter |
   | J4, exploitation | flow Prefect, surveillance et alerte Node-RED, SHAP, LIME, Fairlearn, fiche modèle, sensibilité, kind |
-  | Bonus en ligne | mesure de la mémoire, comparaison des hébergeurs, tableau de bord, configuration Render (la publication reste au binôme) |
+  | Bonus en ligne | mesure de la mémoire, comparaison des hébergeurs, tableau de bord, publication de l'image (après accord du binôme), tunnel Cloudflare et ses tests ; le binôme a créé les comptes et les jetons |
   | Documentation | README, messages de commit, fiche de soutenance |
 
 - **Ce que le binôme a fait** :
