@@ -46,6 +46,12 @@ def derniere_semaine_disponible() -> str:
     return str(jour - dt.timedelta(days=(jour.weekday() + 1) % 7))   # dimanche precedent (ou le jour meme)
 
 
+def deja_traitee(semaine_fin: str) -> bool:
+    """Vrai si un vrai cycle (pas une derive simulee) a deja traite ces donnees (reports/surveillance.csv)."""
+    chemin = 'reports/surveillance.csv'
+    return os.path.exists(chemin) and semaine_fin in set(pd.read_csv(chemin, dtype=str)['donnees_fin'])
+
+
 @task
 def fixer_semaine(semaine_fin: str):
     """Seule modification de params.yaml : donnees.fin (le dernier dimanche des ventes disponibles)."""
@@ -54,7 +60,7 @@ def fixer_semaine(semaine_fin: str):
         raise ValueError(f'{semaine_fin} n\'est pas un dimanche')
     texte = open('params.yaml', encoding='utf-8').read()
     nouveau = re.sub(r"(\n  fin: )'[\d-]+'", rf"\1'{semaine_fin}'", texte, count=1)
-    open('params.yaml', 'w', encoding='utf-8').write(nouveau)
+    open('params.yaml', 'w', encoding='utf-8', newline='\n').write(nouveau)   # LF (.gitattributes)
     get_run_logger().info(f'donnees.fin = {semaine_fin}')
 
 
@@ -139,11 +145,19 @@ def decider(P, forcer: bool):
     if not met['accepte']:
         log.warning(f'candidat refuse ({met["criteres"]}) : le champion reste en service')
         return {'decision': 'refuse', 'candidat': None}
-    cand = [v for v in c.search_model_versions(f"name='{NOM}'") if v.run_id == run['run_id']][0]
+    # Un meme run peut etre inscrit plusieurs fois (DVC restaure train depuis son cache) : on prend sa
+    # derniere inscription. Correctif du 2026-12-14 : [0] prenait une version au hasard (v13 au lieu de v18).
+    cand = max((v for v in c.search_model_versions(f"name='{NOM}'") if v.run_id == run['run_id']),
+               key=lambda v: int(v.version))
     df = pd.read_parquet('data/features/features.parquet')
     test = df[df['jeu'] == 'test']
     cout_cand = met['test']['cout_mad']
     v, modele, k = charger_champion()
+    if v.run_id == run['run_id']:         # rien de nouveau : on ne deplace pas l'alias pour un doublon
+        log.info(f'le candidat est le modele deja en service (execution {v.run_id[:8]}, version {v.version}) : '
+                 'rien a promouvoir')
+        return {'decision': 'garde (meme modele)', 'candidat': v.version, 'ancien': v.version,
+                'cout_candidat': cout_cand, 'cout_champion': cout_cand}
     cout_champ = surveillance.cout_sur(test, modele, k, P['cout'])
     seuil = cout_champ * (1 + P['surveillance']['tolerance_promotion'])
     promu = forcer or cout_cand <= seuil
@@ -202,7 +216,15 @@ def journaliser(res, decision, P):
 @flow(name='reentrainement-ventes', log_prints=True)
 def reentrainement(semaine_fin: str | None = None, forcer_promotion: bool = False,
                    simuler_derive: bool = False):
+    planifie = semaine_fin is None
     semaine_fin = semaine_fin or derniere_semaine_disponible()
+    # Execution planifiee (cron du lundi) sans nouvelle semaine de ventes : rien a faire. Correctif du
+    # 2026-12-14 : le jeu Kaggle s'arrete au 2017-08-13, le cron rejouait ce cycle et le remplacait.
+    # Une semaine donnee explicitement peut toujours etre rejouee (demonstration).
+    if planifie and not (forcer_promotion or simuler_derive) and deja_traitee(semaine_fin):
+        get_run_logger().info(f'aucune nouvelle semaine de ventes depuis le {semaine_fin} : cycle saute, '
+                              'rien n\'est modifie (ni params.yaml, ni registre, ni journal)')
+        return {'decision': 'saute (aucune nouvelle semaine)', 'semaine_fin': semaine_fin}
     fixer_semaine(semaine_fin)
     rejouer_pipeline()
     P = lire_params()
