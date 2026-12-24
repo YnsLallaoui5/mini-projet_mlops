@@ -67,6 +67,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'commandes.context_processors.etat_api',   # bandeau : voyant de l'API, version du modele
             ],
         },
     },
@@ -149,3 +150,6 @@ if API_CA == "systeme":
     API_CA = True
 API_TIMEOUT = 5                                        # secondes : au-dela, mode hors ligne
 SEMAINE_A_PREVOIR = os.getenv("SEMAINE_A_PREVOIR", "2017-08-14")   # valeur initiale du formulaire
+# Tableau de bord /surveillance : lecture seule du journal du flow hebdomadaire et des seuils d'alerte
+SURVEILLANCE_CSV = Path(os.getenv("SURVEILLANCE_CSV", BASE_DIR.parent / "reports" / "surveillance.csv"))
+PARAMS_YAML = BASE_DIR.parent / "params.yaml"

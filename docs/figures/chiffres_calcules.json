@@ -1,0 +1,168 @@
+{
+ "fichiers": {
+  "train.csv": {
+   "lignes": 3000888,
+   "du": "2013-01-01",
+   "au": "2017-08-15"
+  },
+  "stores.csv": {
+   "lignes": 54
+  },
+  "holidays_events.csv": {
+   "lignes": 350,
+   "du": "2012-03-02",
+   "au": "2017-12-26"
+  },
+  "oil.csv": {
+   "lignes": 1218,
+   "du": "2013-01-01",
+   "au": "2017-08-31"
+  },
+  "transactions.csv": {
+   "lignes": 83488,
+   "du": "2013-01-01",
+   "au": "2017-08-15"
+  }
+ },
+ "magasin18": {
+  "jours_a_zero_aout_dec_2016": 110,
+  "jours_periode": 110,
+  "debut": "2016-08-15",
+  "fin": "2016-12-02"
+ },
+ "produce": {
+  "part_zero_2013_magasins_ouverts": 0.6302,
+  "mois_quasi_nuls_periode_etude": [
+   "2014-04",
+   "2014-05",
+   "2014-06",
+   "2014-08",
+   "2015-01",
+   "2015-02",
+   "2015-03",
+   "2015-04",
+   "2015-05"
+  ],
+  "nb_mois_quasi_nuls": 9
+ },
+ "promo_avant_2014_04": 0,
+ "perimetre_croissance": {
+  "rayons": 17,
+  "rayons_exclus": [
+   "BABY CARE",
+   "BEAUTY",
+   "BEVERAGES",
+   "BOOKS",
+   "CELEBRATION",
+   "HARDWARE",
+   "HOME AND KITCHEN I",
+   "HOME AND KITCHEN II",
+   "HOME APPLIANCES",
+   "HOME CARE",
+   "LADIESWEAR",
+   "MAGAZINES",
+   "PET SUPPLIES",
+   "PLAYERS AND ELECTRONICS",
+   "PRODUCE",
+   "SCHOOL AND OFFICE SUPPLIES"
+  ],
+  "magasins": 47
+ },
+ "ventes_hebdo": {
+  "moy_13_premieres_semaines": 2548145,
+  "moy_13_dernieres_semaines": 3162672,
+  "croissance": 0.2412,
+  "semaines": 175,
+  "lignes": 259394,
+  "series": 1729
+ },
+ "quasi_nuls_restants": {
+  "lignes": 881,
+  "dont_produce": 881,
+  "part_lignes_train": 0.0038
+ },
+ "part_rayons": {
+  "GROCERY I": 0.3058,
+  "BEVERAGES": 0.2096,
+  "PRODUCE": 0.132,
+  "CLEANING": 0.0852,
+  "DAIRY": 0.0605
+ },
+ "part_top3": 0.6473,
+ "top3": [
+  "GROCERY I",
+  "BEVERAGES",
+  "PRODUCE"
+ ],
+ "effet_promo": {
+  "< 0,5": 0.958,
+  "0,5-0,9": 0.972,
+  "0,9-1,1": 0.994,
+  "1,1-1,5": 1.012,
+  "1,5-2": 1.023,
+  "2-3": 1.02,
+  "> 3": 1.038
+ },
+ "ratio_train": {
+  "p10": 0.6,
+  "p90": 1.35,
+  "ventes_min_pos": 1.0,
+  "ventes_max": 201637.0
+ },
+ "k_validation": {
+  "perissable": 0.0,
+  "non_perissable": 0.17
+ },
+ "wmape_validation_recalcule": 0.0835,
+ "exemple": {
+  "magasin": 44,
+  "rayon": "DAIRY",
+  "semaine": "2017-08-07",
+  "ventes": 15996.0,
+  "regle": 18081.5,
+  "prevision": 16993.3,
+  "ecart_regle": 2085.5,
+  "ecart_modele": 997.3,
+  "cout_regle_mad": 6256,
+  "cout_modele_mad": 2992
+ },
+ "wmape_test_recalcule": 0.0689,
+ "reduction_erreur": 0.2016,
+ "reduction_erreur_frais": 0.2579,
+ "rayons_compares": 33,
+ "rayons_modele_meilleur": 28,
+ "rayons_modele_pire": {
+  "BOOKS": {
+   "modele": 3.2542,
+   "regle": 1.4391,
+   "ventes": 67.0
+  },
+  "LADIESWEAR": {
+   "modele": 0.2893,
+   "regle": 0.1712,
+   "ventes": 34255.0
+  },
+  "BABY CARE": {
+   "modele": 0.8296,
+   "regle": 0.7455,
+   "ventes": 594.0
+  },
+  "HOME APPLIANCES": {
+   "modele": 0.7483,
+   "regle": 0.7423,
+   "ventes": 1187.0
+  },
+  "PLAYERS AND ELECTRONICS": {
+   "modele": 0.1328,
+   "regle": 0.1318,
+   "ventes": 34778.0
+  }
+ },
+ "gain_marge": 1047759.0,
+ "gain_modele": 918253.0,
+ "derive_simulee": {
+  "psi_promo": 0.3793,
+  "psi_promo_relative": 2.0755,
+  "wmape": 0.135
+ }
+}

@@ -1,0 +1,59 @@
+{% load humanize %}
+{# Une commande mise en forme (views.presenter) : resultat normal ou derniere commande en mode hors ligne #}
+<div class="chiffres">
+  <div class="chiffre modele">
+    <div class="libelle">Commande conseillée</div>
+    <div class="valeur">{{ c.total|floatformat:0|intcomma }}</div>
+    <div class="detail">unités, modèle v{{ c.version_modele }}</div>
+  </div>
+  <div class="chiffre regle">
+    <div class="libelle">Règle actuelle (4 semaines)</div>
+    <div class="valeur">{{ c.total_regle|floatformat:0|intcomma }}</div>
+    <div class="detail">unités, ce qu'on commanderait aujourd'hui</div>
+  </div>
+  <div class="chiffre ecart">
+    <div class="libelle">Écart avec la règle</div>
+    <div class="valeur {% if c.ecart < 0 %}negatif{% else %}positif{% endif %}">{% if c.ecart > 0 %}+{% endif %}{{ c.ecart|floatformat:0|intcomma }}</div>
+    <div class="detail">unités{% if c.ecart_pct is not None %}, soit {% if c.ecart_pct > 0 %}+{% endif %}{{ c.ecart_pct|floatformat:1 }} %{% endif %}</div>
+  </div>
+</div>
+
+<div class="carte">
+  <div class="entete-carte">
+    <h2>Commande par rayon · magasin {{ c.magasin }} · semaine du {{ c.semaine|date:"d/m/Y" }}</h2>
+    <a class="bouton secondaire petit" href="{% url 'exporter_csv' c.id_requete %}">Exporter en CSV</a>
+  </div>
+  <table>
+    <thead><tr><th class="g">Rayon</th><th class="g">Type</th><th>Prévision du modèle</th><th>Marge</th>
+               <th>Commande conseillée</th><th>Règle 4 semaines</th><th>Écart</th></tr></thead>
+    <tbody>{% for l in c.lignes %}
+      <tr><td class="g">{{ l.rayon }}{% if l.ferme %} <span class="etiquette ferme">fermé</span>{% endif %}</td>
+          <td class="g">{% if l.frais %}<span class="etiquette frais">frais</span>{% else %}<span class="etiquette sec">sec</span>{% endif %}</td>
+          <td>{{ l.prevision|floatformat:0|intcomma }}</td>
+          <td>{% if l.marge is not None %}{% if l.marge > 0.05 %}+{% endif %}{{ l.marge|floatformat:0 }} %{% else %}–{% endif %}</td>
+          <td class="fort">{{ l.commande|floatformat:0|intcomma }}</td>
+          <td>{{ l.regle|floatformat:0|intcomma }}</td>
+          <td class="{% if l.ecart < 0 %}negatif{% else %}positif{% endif %}">{% if l.ecart > 0 %}+{% endif %}{{ l.ecart|floatformat:0|intcomma }}{% if l.ecart_pct is not None %} ({% if l.ecart_pct > 0 %}+{% endif %}{{ l.ecart_pct|floatformat:1 }} %){% endif %}</td></tr>
+    {% endfor %}</tbody>
+    {% if c.lignes|length > 1 %}
+    <tfoot><tr><td class="g">Total</td><td></td><td></td><td></td><td>{{ c.total|floatformat:0|intcomma }}</td>
+               <td>{{ c.total_regle|floatformat:0|intcomma }}</td>
+               <td>{% if c.ecart > 0 %}+{% endif %}{{ c.ecart|floatformat:0|intcomma }}</td></tr></tfoot>
+    {% endif %}
+  </table>
+  <p class="aide">Commande conseillée = prévision × (1 + marge). Marge choisie pour le coût le plus bas : 0 % pour le frais
+     (un invendu est jeté), plus pour le sec (une rupture coûte plus cher qu'un invendu stocké).</p>
+</div>
+
+{% if c.lignes|length > 1 %}
+<div class="carte">
+  <h2>Modèle et règle actuelle : les 10 plus gros rayons</h2>
+  <div class="graphique"><canvas id="graphique-rayons" aria-label="Commande conseillée et règle des 4 semaines par rayon"></canvas></div>
+</div>
+{% endif %}
+
+<div class="carte meta">
+  <span>Modèle : <b>ventes v{{ c.version_modele }}</b></span>
+  <span>Référence : <b><code>{{ c.id_requete }}</code></b> (retrouvable dans le journal de l'API)</span>
+  <span>{% if hors_ligne %}Calculée le{% else %}Le{% endif %} <b>{{ c.date|date:"d/m/Y à H:i" }}</b></span>
+</div>

@@ -1,0 +1,177 @@
+{% extends "commandes/base.html" %}
+{% load static %}
+{% block titre %}Surveillance du modèle{% endblock %}
+{% block classe_main %}large{% endblock %}
+{% block contenu %}
+  <h1>Surveillance du modèle de prévision des ventes</h1>
+  {% if tdb.absent %}
+    <div class="message erreur">Journal de surveillance introuvable : <code>{{ tdb.chemin }}</code>.
+      Il est écrit par le flow Prefect hebdomadaire (<code>flows/reentrainement.py</code>).</div>
+  {% else %}
+  <div class="entete-tdb">
+    <span class="badge-clair">Modèle en service : <b>ventes v{{ tdb.en_service }}</b> · champion</span>
+    {% if tdb.semaine_a_prevoir %}<span class="badge-clair">Semaine à prévoir : <b>{{ tdb.semaine_a_prevoir|date:"d/m/Y" }}</b></span>{% endif %}
+    <span class="badge-clair">Dernière exécution du flow : <b>{{ tdb.mise_a_jour|date:"d/m/Y à H:i" }}</b></span>
+  </div>
+  <p class="seuils">Seuils d'alerte : PSI &gt; {{ tdb.seuil_psi_fr }} · erreur (WMAPE) de la semaine &gt; {{ tdb.seuil_wmape_fr }} · modèle pire que la règle des 4 semaines</p>
+
+  {% if tdb.cartes %}{% with c=tdb.cartes %}
+  <p class="sous-titre">Dernier cycle réel : ventes reçues jusqu'au <b>{{ tdb.dernier.donnees_fin|date:"d/m/Y" }}</b> (semaine du {{ tdb.dernier.semaine|date:"d/m/Y" }}).</p>
+  <div class="chiffres quatre">
+    <div class="chiffre modele">
+      <div class="libelle">Erreur du modèle (WMAPE)</div>
+      <div class="valeur">{{ c.wmape }}</div>
+      <div class="detail">règle : {{ c.wmape_regle }} · <b class="{% if c.meilleur %}positif{% else %}negatif{% endif %}">{{ c.ecart_pts }}</b></div>
+    </div>
+    <div class="chiffre modele">
+      <div class="libelle">Coût de la semaine</div>
+      <div class="valeur">{{ c.cout }} <small>MAD</small></div>
+      <div class="detail">règle : {{ c.cout_regle }} MAD · <b class="{% if c.economie_positive %}positif{% else %}negatif{% endif %}">{% if c.economie_positive %}économie{% else %}surcoût{% endif %} {{ c.economie }} MAD</b></div>
+    </div>
+    <div class="chiffre ecart">
+      <div class="libelle">Dérive des données (PSI max)</div>
+      <div class="valeur"><span class="pastille {{ c.psi_voyant }}"></span>{{ c.psi }}</div>
+      <div class="detail">{{ c.psi_variable }} · seuil {{ tdb.seuil_psi_fr }}</div>
+    </div>
+    <div class="chiffre {% if c.nb_alertes %}alerte{% else %}ecart{% endif %}">
+      <div class="libelle">Alertes</div>
+      <div class="valeur">{{ c.nb_alertes }}</div>
+      <div class="detail">sur {{ c.nb_cycles }} cycles réels affichés</div>
+    </div>
+  </div>
+  {% endwith %}{% endif %}
+
+  <div class="grille-graphiques">
+    <div class="carte large">
+      <h2>{{ tdb.titre_erreur }}</h2>
+      <div class="graphique"><canvas id="g-erreur" aria-label="Erreur du modèle et de la règle par semaine"></canvas></div>
+    </div>
+    <div class="carte">
+      <h2>Coût par semaine (MAD)</h2>
+      <div class="graphique"><canvas id="g-cout" aria-label="Coût du modèle et de la règle par semaine"></canvas></div>
+    </div>
+    <div class="carte">
+      <h2>Dérive des données : PSI maximal</h2>
+      <div class="graphique"><canvas id="g-psi" aria-label="PSI maximal par semaine"></canvas></div>
+    </div>
+  </div>
+
+  <div class="carte">
+    <div class="entete-carte">
+      <h2>Cycles hebdomadaires du flow (Prefect, lundi 6 h)</h2>
+      {% if tdb.alertes_seulement %}<a class="bouton secondaire petit" href="{% url 'surveillance' %}">Afficher tous les cycles</a>
+      {% else %}<a class="bouton secondaire petit" href="?alertes=1">Afficher uniquement les alertes</a>{% endif %}
+    </div>
+    <div class="defile"><table class="cycles">
+      <thead><tr><th class="g">Ventes jusqu'au</th><th class="g">Semaine évaluée</th><th class="g">Champion</th>
+        <th>Erreur modèle</th><th>Erreur règle</th><th>Biais</th><th>Coût modèle (MAD)</th><th>Coût règle (MAD)</th>
+        <th>PSI max</th><th class="g">Alertes</th><th class="g">Décision</th></tr></thead>
+      <tbody>{% for c in tdb.tableau %}
+        <tr class="{% if c.alertes %}en-alerte{% endif %}">
+          <td class="g nowrap">{{ c.donnees_fin|date:"d/m/Y" }}</td><td class="g nowrap">{{ c.semaine|date:"d/m/Y" }}</td>
+          <td class="g">v{{ c.version }}</td>
+          <td class="fort">{{ c.wmape_fr }}</td><td>{{ c.wmape_regle_fr }}</td><td>{{ c.biais_fr }}</td>
+          <td class="nowrap">{{ c.cout_fr }}</td><td class="nowrap">{{ c.cout_regle_fr }}</td>
+          <td class="nowrap"><span class="pastille {{ c.voyant_psi }}"></span>{{ c.psi_max_fr }}</td>
+          <td class="g message-alerte">{% for a in c.alertes %}<div>⚠ {{ a }}</div>{% empty %}<span class="doux">aucune</span>{% endfor %}</td>
+          <td class="g"><span class="etiquette {{ c.decision_classe }}">{{ c.decision }}</span></td>
+        </tr>
+      {% empty %}<tr><td colspan="11" class="vide">Aucun cycle{% if tdb.alertes_seulement %} en alerte{% endif %}.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+
+  {% for s in tdb.simulees %}
+  <div class="carte simulation">
+    <h2>Test de dérive simulée : le système d'alerte fonctionne</h2>
+    <p>Pour vérifier la chaîne d'alerte, les promotions de la semaine du {{ s.semaine|date:"d/m/Y" }} ont été
+       <b>modifiées volontairement</b>. Résultat :</p>
+    <div class="chiffres quatre petits">
+      <div class="chiffre alerte"><div class="libelle">PSI {{ s.psi_variable_fr }}</div><div class="valeur">{{ s.psi_max_fr }}</div><div class="detail">seuil {{ tdb.seuil_psi_fr }}</div></div>
+      <div class="chiffre alerte"><div class="libelle">Erreur du modèle</div><div class="valeur">{{ s.wmape_fr }}</div><div class="detail">seuil {{ tdb.seuil_wmape_fr }}</div></div>
+      <div class="chiffre alerte"><div class="libelle">Alertes envoyées</div><div class="valeur">{{ s.alertes|length }}</div><div class="detail">à Node-RED (POST /alerte-derive)</div></div>
+      <div class="chiffre ecart"><div class="libelle">Modèle</div><div class="valeur petite">non évalué</div><div class="detail">ni promotion ni changement en service</div></div>
+    </div>
+    <ul class="liste-alertes">{% for a in s.alertes %}<li>⚠ {{ a }}</li>{% endfor %}</ul>
+    <p class="aide">Ligne « dérive simulée » du journal, exclue des graphiques et du tableau pour ne pas écraser les vraies valeurs.</p>
+  </div>
+  {% endfor %}
+
+  <p class="pied">Source : <code>reports/surveillance.csv</code> ({{ tdb.nb_lignes }} lignes, lecture seule) ·
+    Seuils : <code>params.yaml</code> ·
+    <a href="http://127.0.0.1:4200" target="_blank" rel="noopener">Prefect</a> {% if tdb.prefect_actif %}<span class="doux">(en service)</span>{% else %}<span class="doux">(arrêté)</span>{% endif %} ·
+    <a href="http://127.0.0.1:5000" target="_blank" rel="noopener">MLflow</a> {% if tdb.mlflow_actif %}<span class="doux">(en service)</span>{% else %}<span class="doux">(arrêté)</span>{% endif %}</p>
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if not tdb.absent %}
+{{ tdb.graphiques|json_script:"donnees-surveillance" }}
+<script src="{% static 'commandes/chart.umd.min.js' %}"></script>
+<script>
+(function () {
+  if (typeof Chart === "undefined") return;
+  var d = JSON.parse(document.getElementById("donnees-surveillance").textContent);
+  var NUIT = "#14213D", AMBRE = "#FCA311", GRIS = "#8D99AE", ROUGE = "#C0392B";
+  var f1 = new Intl.NumberFormat("fr-FR", {minimumFractionDigits: 1, maximumFractionDigits: 1});
+  var f2 = new Intl.NumberFormat("fr-FR", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  var f0 = new Intl.NumberFormat("fr-FR", {maximumFractionDigits: 0});
+  Chart.defaults.font.family = '"Segoe UI", Calibri, Arial, sans-serif';
+  Chart.defaults.font.size = 14;
+  Chart.defaults.color = "#1F2A44";
+  var constante = function (v) { return d.dates.map(function () { return v; }); };
+  var axeX = {title: {display: true, text: "Ventes reçues jusqu'au"}, grid: {display: false}};
+
+  // Etiquette « alerte » au-dessus des points en alerte (petit greffon local, sans dependance)
+  var etiquettes = {id: "etiquettes", afterDatasetsDraw: function (chart) {
+    var meta = chart.getDatasetMeta(0), ctx = chart.ctx;
+    d.alerte.forEach(function (a, i) {
+      if (!a || !meta.data[i]) return;
+      var p = meta.data[i];
+      ctx.save(); ctx.fillStyle = ROUGE; ctx.font = "bold 14px 'Segoe UI', Arial"; ctx.textAlign = "center";
+      ctx.fillText("⚠ alerte", p.x, p.y - 16); ctx.restore();
+    });
+  }};
+
+  new Chart(document.getElementById("g-erreur"), {
+    type: "line", plugins: [etiquettes],
+    data: {labels: d.dates, datasets: [
+      {label: "Modèle", data: d.wmape, borderColor: AMBRE, backgroundColor: AMBRE, borderWidth: 3, tension: 0,
+       pointRadius: d.alerte.map(function (a) { return a ? 9 : 5; }),
+       pointBackgroundColor: d.alerte.map(function (a) { return a ? ROUGE : AMBRE; }),
+       pointBorderColor: d.alerte.map(function (a) { return a ? ROUGE : AMBRE; })},
+      {label: "Règle des 4 semaines", data: d.wmape_regle, borderColor: GRIS, backgroundColor: GRIS, borderWidth: 3,
+       pointRadius: 4, tension: 0},
+      {label: "Seuil d'alerte " + f0.format(d.seuil_wmape) + " %", data: constante(d.seuil_wmape), borderColor: ROUGE,
+       borderDash: [6, 5], borderWidth: 2, pointRadius: 0, fill: false}]},
+    options: {maintainAspectRatio: false, animation: false, layout: {padding: {top: 24}},
+      plugins: {tooltip: {callbacks: {label: function (c) { return c.dataset.label + " : " + f1.format(c.raw) + " %"; }}}},
+      scales: {x: axeX, y: {beginAtZero: true, title: {display: true, text: "Erreur WMAPE (%)"},
+               ticks: {callback: function (v) { return f0.format(v) + " %"; }}}}}
+  });
+
+  new Chart(document.getElementById("g-cout"), {
+    type: "bar",
+    data: {labels: d.dates, datasets: [
+      {label: "Modèle", data: d.cout, backgroundColor: AMBRE, borderRadius: 4},
+      {label: "Règle des 4 semaines", data: d.cout_regle, backgroundColor: GRIS, borderRadius: 4}]},
+    options: {maintainAspectRatio: false, animation: false,
+      plugins: {tooltip: {callbacks: {label: function (c) { return c.dataset.label + " : " + f0.format(c.raw) + " MAD"; }}}},
+      scales: {x: axeX, y: {beginAtZero: true, title: {display: true, text: "Coût (MAD)"},
+               ticks: {callback: function (v) { return f0.format(v); }}}}}
+  });
+
+  new Chart(document.getElementById("g-psi"), {
+    data: {labels: d.dates, datasets: [
+      {type: "bar", label: "PSI maximal", data: d.psi, borderRadius: 4,
+       backgroundColor: d.psi.map(function (p) { return p > d.seuil_psi ? ROUGE : (p >= d.seuil_psi / 2 ? AMBRE : NUIT); })},
+      {type: "line", label: "Seuil " + f1.format(d.seuil_psi), data: constante(d.seuil_psi), borderColor: ROUGE,
+       borderDash: [6, 5], borderWidth: 2, pointRadius: 0}]},
+    options: {maintainAspectRatio: false, animation: false,
+      plugins: {tooltip: {callbacks: {label: function (c) { return c.dataset.label + " : " + f2.format(c.raw); }}}},
+      scales: {x: axeX, y: {beginAtZero: true, suggestedMax: d.seuil_psi * 1.25, title: {display: true, text: "PSI"},
+               ticks: {callback: function (v) { return f2.format(v); }}}}}
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

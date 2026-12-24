@@ -1,17 +1,42 @@
 {% extends "commandes/base.html" %}
 {% load humanize %}
-{% block titre %}Historique des commandes conseillees{% endblock %}
+{% block titre %}Historique des commandes conseillées{% endblock %}
 {% block contenu %}
-  <h2>Historique des commandes conseillees</h2>
-  <p class="meta">Les 200 dernieres lignes. Elles seront comparees aux ventes reelles pour surveiller le modele.</p>
-  <table>
-    <thead><tr><th>Date</th><th>Magasin</th><th>Semaine</th><th>Rayon</th><th>Promo</th><th>Prevision</th>
-               <th>Commande</th><th>Regle 4 sem.</th><th>Modele</th><th>Reference</th></tr></thead>
-    <tbody>{% for c in commandes %}
-      <tr><td>{{ c.date|date:"d/m/Y H:i" }}</td><td>{{ c.magasin }}</td><td>{{ c.semaine|date:"d/m/Y" }}</td>
-          <td>{{ c.rayon }}</td><td>{{ c.promo }}</td><td>{{ c.prevision|floatformat:0|intcomma }}</td>
-          <td>{{ c.commande_conseillee|floatformat:0|intcomma }}</td><td>{{ c.regle_4_semaines|floatformat:0|intcomma }}</td>
-          <td>{{ c.version_modele }}</td><td>{{ c.id_requete }}</td></tr>
-    {% empty %}<tr><td colspan="10">Aucune commande pour l'instant.</td></tr>{% endfor %}</tbody>
-  </table>
+  <h1>Historique des commandes conseillées</h1>
+  <p class="sous-titre">Une ligne par demande, de la plus récente à la plus ancienne. Cet historique sera comparé
+     aux ventes réelles pour surveiller le modèle.</p>
+
+  <div class="carte">
+    <form method="get" class="filtres">
+      {% for champ in filtre %}
+      <div class="champ{% if champ.errors %} erreur{% endif %}">{{ champ.label_tag }}{{ champ }}
+        {% if champ.errors %}<ul class="errorlist">{% for e in champ.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}</div>
+      {% endfor %}
+      <datalist id="liste-magasins">{% for n, libelle in suggestions %}<option value="{{ n }}" label="{{ libelle }}">{{ libelle }}</option>{% endfor %}</datalist>
+      <button class="bouton petit">Filtrer</button>
+      {% if params %}<a class="bouton secondaire petit" href="{% url 'historique' %}">Tout afficher</a>{% endif %}
+    </form>
+
+    <table>
+      <thead><tr><th class="g">Date</th><th>Magasin</th><th>Semaine</th><th>Rayons</th><th>Total conseillé</th>
+                 <th>Règle 4 sem.</th><th class="g">Modèle</th><th class="g">Référence</th><th></th></tr></thead>
+      <tbody>{% for d in page %}
+        <tr><td class="g">{{ d.date|date:"d/m/Y H:i" }}</td><td>{{ d.magasin }}</td><td>{{ d.semaine|date:"d/m/Y" }}</td>
+            <td>{{ d.rayons }}</td><td class="fort">{{ d.total|floatformat:0|intcomma }}</td>
+            <td>{{ d.total_regle|floatformat:0|intcomma }}</td>
+            <td class="g">v{{ d.version_modele }}</td><td class="g"><code>{{ d.id_requete }}</code></td>
+            <td><a href="{% url 'exporter_csv' d.id_requete %}">CSV</a></td></tr>
+      {% empty %}<tr><td colspan="9" class="vide">Aucune commande{% if params %} pour ces filtres{% else %} pour l'instant{% endif %}.</td></tr>{% endfor %}</tbody>
+    </table>
+
+    {% if page.paginator.num_pages > 1 %}
+    <div class="pagination">
+      {% if page.has_previous %}<a class="bouton secondaire petit" href="?{% if params %}{{ params }}&amp;{% endif %}page={{ page.previous_page_number }}">← Précédente</a>{% endif %}
+      <span>Page {{ page.number }} sur {{ page.paginator.num_pages }} · {{ page.paginator.count }} demandes</span>
+      {% if page.has_next %}<a class="bouton secondaire petit" href="?{% if params %}{{ params }}&amp;{% endif %}page={{ page.next_page_number }}">Suivante →</a>{% endif %}
+    </div>
+    {% else %}
+    <p class="aide">{{ page.paginator.count }} demande{{ page.paginator.count|pluralize }}.</p>
+    {% endif %}
+  </div>
 {% endblock %}
